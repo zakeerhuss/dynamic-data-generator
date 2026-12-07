@@ -4,7 +4,6 @@
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Zero Backend](https://img.shields.io/badge/Backend-None%20(100%25%20Client--Side)-brightgreen)
-![Challenge](https://img.shields.io/badge/51--Week%20Build-Week%201%20of%2051-orange)
 
 **Live Demo:** [https://zakeerhuss.github.io/dynamic-data-generator/](https://zakeerhuss.github.io/dynamic-data-generator/)
 
