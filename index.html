@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dynamic Synthetic Data Generator</title>
+  <style>
+    body { font-family: sans-serif; background: #f3f4f6; padding: 30px; max-width: 980px; margin: auto; }
+    .card { background: white; padding: 25px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .controls { display: flex; gap: 15px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+
+    /* Grid layout so headers and input rows line up perfectly */
+    .col-header, .col-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1.6fr 1.5fr 85px 38px;
+      gap: 10px;
+      align-items: center;
+    }
+    .col-header {
+      font-size: 13px;
+      font-weight: bold;
+      color: #4b5563;
+      margin-bottom: 8px;
+      padding: 0 2px;
+    }
+    .col-row { margin-bottom: 10px; }
+
+    .custom-box { background: #f9fafb; padding: 12px; border-radius: 6px; margin-top: 15px; border: 1px dashed #ccc; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .hint-bar { font-size: 12.5px; color: #6b7280; margin-top: 8px; }
+
+    input, select { padding: 8px; border: 1px solid #ccc; border-radius: 5px; width: 100%; box-sizing: border-box; }
+    .controls input, .custom-box input { width: auto; }
+    button { padding: 9px 15px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+    .btn-blue { background: #2563eb; color: white; }
+    .btn-red { background: #ef4444; color: white; padding: 8px 0; }
+    .btn-gray { background: #e5e7eb; color: #111; }
+
+    /* Hover Info (i) Tooltip */
+    .info-wrap { position: relative; display: inline-flex; align-items: center; cursor: help; margin-left: 4px; }
+    .info-icon {
+      display: inline-flex; justify-content: center; align-items: center;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #e5e7eb; color: #374151; font-size: 11px; font-weight: bold;
+    }
+    .info-wrap:hover .info-icon { background: #2563eb; color: white; }
+    .tooltip {
+      visibility: hidden; opacity: 0; transition: opacity 0.15s;
+      position: absolute; bottom: 130%; left: 50%; transform: translateX(-50%);
+      background: #1f2937; color: #fff; font-weight: normal; font-size: 12px; line-height: 1.4;
+      padding: 8px 10px; border-radius: 6px; width: 220px; z-index: 10;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2); pointer-events: none;
+    }
+    .info-wrap:hover .tooltip { visibility: visible; opacity: 1; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 14px; }
+    th { background: #f9fafb; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Dynamic Synthetic Data Generator</h2>
+    <p>Build any custom dataset, inject real-world messiness, and download as CSV.</p>
+
+    <!-- Global Controls -->
+    <div class="controls">
+      <label>Rows: <input type="number" id="rowCount" value="1000" min="1" max="100000" style="width:90px"></label>
+      <label>Duplicate Rows (%): <input type="number" id="dupRate" value="2" min="0" max="50" style="width:65px"></label>
+      <button class="btn-blue" onclick="addColumn()">+ Add Column</button>
+    </div>
+
+    <!-- Column Headers with Hover Tooltips -->
+    <div class="col-header">
+      <div>
+        Column Header
+        <span class="info-wrap"><span class="info-icon">i</span>
+          <span class="tooltip">The CSV column name (e.g., <b>awb_number</b>, <b>origin_hub</b>, <b>weight_kg</b>).</span>
+        </span>
+      </div>
+      <div>
+        Category
+        <span class="info-wrap"><span class="info-icon">i</span>
+          <span class="tooltip">Pick the type of fake data to generate for this column.</span>
+        </span>
+      </div>
+      <div>
+        Values / Format
+        <span class="info-wrap"><span class="info-icon">i</span>
+          <span class="tooltip">
+            <b>Serial ID:</b> Prefix (e.g. AWB1000)<br>
+            <b>Categories:</b> Comma list (BLR, HYD)<br>
+            <b>Number:</b> Range (1-50)<br>
+            <b>Date:</b> Days back (30)
+          </span>
+        </span>
+      </div>
+      <div>
+        Null %
+        <span class="info-wrap"><span class="info-icon">i</span>
+          <span class="tooltip">Percentage of rows to intentionally leave blank (0–100) to simulate messy data.</span>
+        </span>
+      </div>
+      <div></div>
+    </div>
+
+    <!-- Dynamic Columns Container -->
+    <div id="columnsList"></div>
+
+    <!-- Custom Pattern Type Creator -->
+    <div class="custom-box">
+      <strong>
+        Create Custom Type
+        <span class="info-wrap"><span class="info-icon">i</span>
+          <span class="tooltip">
+            Invent your own format!<br>
+            <b>#</b> = random digit (0–9)<br>
+            <b>A</b> = random letter (A–Z)<br><br>
+            Examples:<br>
+            • Pincode: <b>5#####</b><br>
+            • Truck: <b>AP-##-AA-####</b>
+          </span>
+        </span>:
+      </strong>
+      <input type="text" id="newTypeName" placeholder="Name (e.g. Truck No)" style="width: 160px;">
+      <input type="text" id="newTypePattern" placeholder="Pattern (#=digit, A=letter)" style="width: 220px;">
+      <button class="btn-gray" onclick="registerCustomType()">+ Save to Dropdown</button>
+    </div>
+    <div class="hint-bar">
+      💡 <b>Tip:</b> Hover over any <b>(i)</b> icon for help. For custom patterns, use <b>#</b> for a random digit and <b>A</b> for a capital letter (e.g., <code>KA-##-AA-####</code> or <code>+91-9#########</code>).
+    </div>
+
+    <hr style="margin: 20px 0;">
+
+    <!-- Action Buttons -->
+    <button class="btn-gray" onclick="renderPreview()">↻ Refresh Preview</button>
+    <button class="btn-blue" onclick="downloadCSV()">⬇ Generate & Download CSV</button>
+
+    <!-- Live Preview Table -->
+    <table id="previewTable"></table>
+  </div>
+
+  <script>
+    // 1. MASTER REGISTRY: Label, placeholder hint, and generator logic
+    const DATA_TYPES = {
+      serial: {
+        label: "Serial ID (e.g. AWB)",
+        hint: "Prefix (e.g. AWB1000)",
+        generate: (opt, i) => `${opt}${i + 1}`
+      },
+      category: {
+        label: "Categories (comma list)",
+        hint: "Comma list (e.g. BLR, HYD, MAA)",
+        generate: (opt) => {
+          const items = opt.split(",").map(s => s.trim());
+          return items[Math.floor(Math.random() * items.length)];
+        }
+      },
+      number: {
+        label: "Random Number (min-max)",
+        hint: "Min-Max range (e.g. 1-50)",
+        generate: (opt) => {
+          const [min, max] = opt.split("-").map(Number);
+          const low = isNaN(min) ? 1 : min;
+          const high = isNaN(max) ? 100 : max;
+          return (Math.random() * (high - low) + low).toFixed(1);
+        }
+      },
+      datetime: {
+        label: "Date & Timestamp (last N days)",
+        hint: "Days back (e.g. 30)",
+        generate: (opt) => {
+          const days = Number(opt) || 30;
+          const now = Date.now();
+          const past = now - (days * 24 * 60 * 60 * 1000);
+          return new Date(past + Math.random() * (now - past))
+            .toISOString().replace("T", " ").slice(0, 19);
+        }
+      },
+      boolean: {
+        label: "True / False (Boolean)",
+        hint: "No input needed",
+        generate: () => (Math.random() < 0.5 ? "True" : "False")
+      }
+    };
+
+    // Updates the 3rd box's placeholder when the user switches Category
+    function updateHint(selectEl) {
+      const row = selectEl.closest(".col-row");
+      const optInput = row.querySelector(".col-options");
+      const config = DATA_TYPES[selectEl.value];
+      optInput.placeholder = config ? config.hint : "Enter format";
+    }
+
+    // 2. Lets users invent new data types directly from the web UI
+    function registerCustomType() {
+      const name = document.getElementById("newTypeName").value.trim();
+      const pattern = document.getElementById("newTypePattern").value.trim();
+      if (!name || !pattern) return alert("Enter both a Name and a Pattern!");
+
+      const key = "custom_" + name.toLowerCase().replace(/\s+/g, "_");
+
+      DATA_TYPES[key] = {
+        label: `${name} (${pattern})`,
+        hint: `Auto pattern: ${pattern}`,
+        generate: () => pattern.replace(/[#A]/g, ch => {
+          if (ch === "#") return Math.floor(Math.random() * 10);
+          if (ch === "A") return String.fromCharCode(65 + Math.floor(Math.random() * 26));
+        })
+      };
+
+      document.querySelectorAll(".col-type").forEach(select => {
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = DATA_TYPES[key].label;
+        select.appendChild(opt);
+      });
+
+      document.getElementById("newTypeName").value = "";
+      document.getElementById("newTypePattern").value = "";
+      alert(`Added "${name}" to the dropdown!`);
+    }
+
+    // 3. Adds one customizable column row
+    function addColumn(name = "", type = "category", options = "", nullRate = 2) {
+      const container = document.getElementById("columnsList");
+      const row = document.createElement("div");
+      row.className = "col-row";
+
+      const dropdownOptions = Object.entries(DATA_TYPES)
+        .map(([key, config]) => `<option value="${key}" ${type === key ? "selected" : ""}>${config.label}</option>`)
+        .join("");
+
+      const placeholder = DATA_TYPES[type] ? DATA_TYPES[type].hint : "Enter format";
+
+      row.innerHTML = `
+        <input type="text" class="col-name" placeholder="e.g. shipment_status" value="${name}">
+        <select class="col-type" onchange="updateHint(this)">${dropdownOptions}</select>
+        <input type="text" class="col-options" placeholder="${placeholder}" value="${options}">
+        <input type="number" class="col-null" value="${nullRate}" min="0" max="100">
+        <button class="btn-red" onclick="this.parentElement.remove()">X</button>
+      `;
+
+      container.appendChild(row);
+    }
+
+    // 4. Reads all column rows currently on screen
+    function getSchema() {
+      const rows = document.querySelectorAll(".col-row");
+      return Array.from(rows).map(row => ({
+        name: row.querySelector(".col-name").value || "unnamed_col",
+        type: row.querySelector(".col-type").value,
+        options: row.querySelector(".col-options").value,
+        nullRate: Number(row.querySelector(".col-null").value) || 0
+      }));
+    }
+
+    // 5. Generates one cell value using DATA_TYPES
+    function generateValue(col, rowIndex) {
+      if (Math.random() * 100 < col.nullRate) return "";
+      const generator = DATA_TYPES[col.type];
+      return generator ? generator.generate(col.options, rowIndex) : "";
+    }
+
+    // 6. Builds the full dataset with duplicate-row messiness
+    function generateDataset(totalRows) {
+      const schema = getSchema();
+      const dupRate = Number(document.getElementById("dupRate").value) || 0;
+      const data = [];
+
+      for (let i = 0; i < totalRows; i++) {
+        if (data.length > 0 && Math.random() * 100 < dupRate) {
+          const randomOldRow = data[Math.floor(Math.random() * data.length)];
+          data.push([...randomOldRow]);
+          continue;
+        }
+        data.push(schema.map(col => generateValue(col, i)));
+      }
+      return { headers: schema.map(c => c.name), rows: data };
+    }
+
+    // 7. Draws the live 5-row preview table
+    function renderPreview() {
+      const { headers, rows } = generateDataset(5);
+      const table = document.getElementById("previewTable");
+
+      let html = "<tr>" + headers.map(h => `<th>${h}</th>`).join("") + "</tr>";
+      rows.forEach(row => {
+        html += "<tr>" + row.map(val => `<td>${val === "" ? "<i style='color:red'>(null)</i>" : val}</td>`).join("") + "</tr>";
+      });
+
+      table.innerHTML = html;
+    }
+
+    // 8. Exports the CSV directly in the browser (capped at 100,000 rows for safety)
+    function downloadCSV() {
+      const requested = Number(document.getElementById("rowCount").value) || 1000;
+      const totalRows = Math.min(requested, 100000);
+      const { headers, rows } = generateDataset(totalRows);
+
+      const csvText = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "synthetic_dataset.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Starter columns on page load
+    addColumn("awb_number", "serial", "AWB1000", 0);
+    addColumn("origin_hub", "category", "BLR, HYD, MAA, VJA", 3);
+    addColumn("weight_kg", "number", "1-50", 5);
+    addColumn("scan_time", "datetime", "30", 2);
+    renderPreview();
+  </script>
+</body>
+</html>s
